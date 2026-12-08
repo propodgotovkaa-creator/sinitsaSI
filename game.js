@@ -27,20 +27,26 @@ function resetPointer(){pointer=null;picked=false;$("seeds").style.transform="";
 function start(){
   resetPointer();notice("");done=0;deck=makeDeck(Number($("position").value));phase="bag";
   $("finish").hidden=true;$("showFinish").hidden=true;
-  flock.start();render();
+  $("menu").hidden=true;$("game").hidden=false;$("leave").hidden=false;$("settings").open=false;
+  audio.open();flock.start();render();$("bag").focus({preventScroll:true});
 }
-function feed(){
+function feed(point){
   if(phase!=="seeds")return;
-  resetPointer();phase="feeding";render();audio.noise("feed");
+  resetPointer();phase="feeding";render();
   const name=flock.feed(done+1,()=>{
     done++;phase=done===15?"done":"bag";render();audio.chirp();
     if(phase==="done"){$("finish").hidden=false;$("observe").focus({preventScroll:true})}
     else $("bag").focus({preventScroll:true});
-  });
+  },point,()=>audio.noise("feed"));
   notice(name);
 }
 $("again").onclick=start;
-$("position").onchange=()=>{start();$("settings").open=false};
+function showMenu(){
+  resetPointer();notice("");flock.menu();phase="menu";done=0;
+  $("game").hidden=true;$("menu").hidden=false;$("settings").open=false;$("leave").hidden=true;
+  $("play").focus({preventScroll:true});
+}
+$("play").onclick=start;$("leave").onclick=showMenu;$("endMenu").onclick=showMenu;
 const full=$("full");
 if(!document.fullscreenEnabled)full.hidden=true;
 full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();$("settings").open=false}catch{notice("Игра занимает всё окно")}};
@@ -50,20 +56,18 @@ $("observe").onclick=()=>{$("finish").hidden=true;$("showFinish").hidden=false;$
 $("bag").onclick=()=>{if(phase!=="bag")return;audio.open();audio.noise("bag");const item=deck[done];$("object").src=item.img;$("word").textContent=item.word;phase="card";render();$("card").focus({preventScroll:true});say(item.word+". Назови три раза и нажми на карточку.")};
 $("card").onclick=()=>{if(phase!=="card")return;phase="seeds";render();$("seeds").focus({preventScroll:true})};
 const seeds=$("seeds");
-const drawing=$("kernelArt").getContext("2d");
-for(const [x,y,angle] of [[48,36,-.55],[105,32,.32],[70,62,.18],[123,64,-.35]]){
-  drawing.save();drawing.translate(x,y);drawing.rotate(angle);
-  drawing.fillStyle="#423d48";drawing.fill(new Path2D("M-25 0 Q-22-12-7-13 Q10-13 28 0 Q3 17-13 12 Q-24 9-25 0Z"));
-  drawing.strokeStyle="#e4cfaa";drawing.lineWidth=2.7;drawing.stroke(new Path2D("M-19 0 Q-9-8 18-1 M-13 6 Q0 9 17 2"));
-  drawing.restore();
-}
 seeds.onpointerdown=e=>{if(phase!=="seeds"||pointer||!e.isPrimary||e.button!==0)return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY};seeds.setPointerCapture(e.pointerId);seeds.classList.add("dragging");};
 seeds.onpointermove=e=>{if(pointer?.id===e.pointerId)seeds.style.transform="translate("+(e.clientX-pointer.x)+"px,"+(e.clientY-pointer.y)+"px)"};
 seeds.onpointerup=e=>{
   if(pointer?.id!==e.pointerId)return;
   const r=$("target").getBoundingClientRect(),moved=Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)>7;
-  const inside=e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
-  resetPointer();if(inside)feed();else if(!moved){picked=true;say("Теперь выбери кормушку")}else notice("Попробуй положить семечки в кормушку");
+  const art=$("kernelArt").getBoundingClientRect();
+  const contains=(x,y)=>x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+  const center={x:art.left+art.width/2,y:art.top+art.height/2};
+  const inside=contains(e.clientX,e.clientY)||contains(center.x,center.y);
+  const world=$("world").getBoundingClientRect();
+  const point={x:(center.x-world.left)*100/world.width,y:(center.y-world.top)*100/world.height};
+  resetPointer();if(inside)feed(point);else if(!moved){picked=true;say("Теперь выбери кормушку")}else notice("Попробуй положить семечки в кормушку");
 };
 seeds.onpointercancel=resetPointer;seeds.onlostpointercapture=()=>{if(pointer)resetPointer()};
 seeds.onclick=e=>{if(!e.detail&&phase==="seeds"){picked=true;$("target").focus();say("Нажми Enter, чтобы покормить птиц")}};
@@ -71,7 +75,7 @@ $("target").onclick=()=>{if(picked)feed()};
 function audioButtons(){for(const key of ["sound","music"]){const b=$(key);b.setAttribute("aria-pressed",audio.flags[key]);b.title=(audio.flags[key]?"Выключить ":"Включить ")+(key==="sound"?"звуки":"музыку")}}
 for(const key of ["sound","music"])$(key).onclick=()=>{audio.toggle(key);audioButtons()};audioButtons();
 let lastChirp=0,lastDraw=0;
-const canvas=document.querySelector("canvas.snow"),ctx=canvas.getContext("2d");
+const gameSnow=document.querySelector("canvas.snow"),menuSnow=$("menuSnow");
 const particles=Array.from({length:90},()=>[Math.random(),Math.random(),Math.random()]);
 function swayTwig(ctx,w,h,time,flip){
   ctx.save();ctx.translate(flip?w:0,0);const size=Math.min(w/950,h/500);ctx.scale((flip?-1:1)*size,size);ctx.rotate(.025*Math.sin(time*.68+(flip?2:0)));
@@ -82,15 +86,16 @@ function swayTwig(ctx,w,h,time,flip){
 function frame(t){
   if(!document.hidden&&t-lastDraw>=32){
     lastDraw=t;
+    const canvas=phase==="menu"?menuSnow:gameSnow,ctx=canvas.getContext("2d");
     const w=canvas.clientWidth,h=canvas.clientHeight;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     ctx.clearRect(0,0,w,h);
     const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches, time=reduced?0:t/1000;
-    swayTwig(ctx,w,h,time,false);swayTwig(ctx,w,h,time,true);
+    if(phase!=="menu"){swayTwig(ctx,w,h,time,false);swayTwig(ctx,w,h,time,true)}
     const n=done>=9?85:35;
     for(let i=0;i<n;i++){const [x,y,z]=particles[i];ctx.fillStyle=done>=12&&i%4===0?"rgba(255,246,198,.9)":"rgba(255,255,255,.8)";ctx.beginPath();ctx.arc(((x*w+Math.sin(time*.42+i)*9+w)%w),((y*h+time*(9+z*20))%Math.max(1,h)),1+z*1.8,0,Math.PI*2);ctx.fill()}
-    if(t-lastChirp>9000){lastChirp=t+Math.random()*4300;audio.chirp()}
+    if(phase!=="menu"&&t-lastChirp>9000){lastChirp=t+Math.random()*4300;audio.chirp()}
   }
   requestAnimationFrame(frame)
 }
-start();requestAnimationFrame(frame);
+requestAnimationFrame(frame);
 })();

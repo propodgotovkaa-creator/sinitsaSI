@@ -129,7 +129,9 @@
   }
   let host,canvas,ctx,observer,frame,active=false,birds=[],seedCount=0,last=0;
   const slots=[{x:82,y:43},{x:17,y:40},{x:84,y:65},{x:10,y:66},{x:67,y:12},{x:8,y:37}];
-  let feeder={x:55,y:62}, meal=null;
+  let feeder={x:55,y:60.9}, meal=null, seedImage;
+  const kernelOffsets=[[-1.7,-.15,-.32],[.1,-.27,.17],[-.65,.28,.31],[1.5,.2,-.19]];
+  function birdScale(){return Math.max(.64,Math.min(1.8,Math.min(width/640,height/400)*1.12));}
   let width=0,height=0;
   function resize(){
     if(!host)return;
@@ -140,6 +142,7 @@
   }
   function mount(){
     host=document.getElementById('flock');
+    seedImage=document.querySelector('#kernelArt img');
     if(!host)return false;
     if(!canvas || canvas.parentNode!==host){
       canvas=document.createElement('canvas');canvas.setAttribute('aria-hidden','true');
@@ -152,7 +155,11 @@
     return true;
   }
   function destination(idx){
-    if(idx>=slots.length)return {x:feeder.x+(idx-slots.length)*15-7.5,y:feeder.y};
+    if(idx>=slots.length&&meal){
+      const [dx,dy]=kernelOffsets[Math.max(0,meal.left-1)];
+      const unit=birdScale()*meal.bird.size;
+      return {x:meal.x+dx-100*30*unit/Math.max(width,1),y:feeder.y+dy-100*2.5*unit/Math.max(height,1)};
+    }
     return slots[idx];
   }
   function makeBird(id){
@@ -183,16 +190,20 @@
     if(now-last<21)return;last=now;
     ctx.clearRect(0,0,width,height);
     if(!width||!height)return;
-    const scale=Math.max(.64,Math.min(1.8,Math.min(width/640,height/400)*1.12));
+    const scale=birdScale();
     if(meal && meal.left){
-      const origin=destination(slots.length), unit=scale*meal.bird.size;
-      ctx.save();ctx.translate(width*origin.x/100,height*origin.y/100);ctx.scale(unit,unit);
+      const elapsed=now-meal.dropAt;
       for(let i=0;i<meal.left;i++){
-        const x=30+i*2.7,y=-1+(i%2)*2;ctx.save();ctx.translate(x,y);ctx.rotate(-.35+i*.19);
-        shape(ctx,'M -4 0 Q -2 -3 2 -2 L 5 0 Q 1 3 -2 2 Z','#403d48');
-        shape(ctx,'M -2 0 Q 0 -1 3 0',null,'#e4cfaa',.9);ctx.restore();
+        const [dx,dy,angle]=kernelOffsets[i], progress=clamp((elapsed-i*42)/430);
+        const x=mix(meal.from.x+dx*1.4,meal.x+dx,progress);
+        const y=mix(meal.from.y,feeder.y+dy,progress*progress)-1.7*Math.sin(Math.PI*progress);
+        const len=Math.max(8,Math.min(22,width*.014))*(1.5-.5*progress);
+        ctx.save();ctx.translate(width*x/100,height*y/100);
+        ctx.rotate(angle+(1-progress)*(i%2?-.95:.8));
+        if(seedImage?.naturalWidth)ctx.drawImage(seedImage,-len/2,-len*.18,len,len*.36);
+        ctx.restore();
       }
-      ctx.restore();
+      if(elapsed>=560&&!meal.settled){meal.settled=true;meal.onImpact();}
     }
     for(const b of birds){
       if(!b.flight && b!==meal?.bird && now>b.due)act(b,now);
@@ -220,6 +231,7 @@
         m.blink=(now+b.phase*940)%(3180+b.id*271)<95;
         if(meal?.bird===b && meal.phase==='eat'){
           const beats=(now-meal.at)/510;
+          b.pt=destination(slots.length);
           m.turn=0;m.peck=Math.pow(Math.sin(Math.PI*Math.min(4,beats)),4);
           meal.left=Math.max(0,4-Math.floor(beats+.5));
           if(beats>=4){meal.phase='return';launch(b,meal.home,now);}
@@ -241,7 +253,7 @@
     clear();if(!mount())return;host.hidden=false;resize();active=true;
     birds=[makeBird(0)];frame=requestAnimationFrame(draw);
   }
-  function feed(n,landed){
+  function feed(n,landed,point,onImpact=()=>{}){
     if(!active || meal)return;
     seedCount=n;
     const now=performance.now();
@@ -255,7 +267,9 @@
       const pool=perched.length?perched:birds;
       bird=pool[(n-1)%pool.length];
     }
-    meal={bird,home:bird.slot,left:4,phase:'approach',landed};
+    const from=point||{x:feeder.x,y:feeder.y-12};
+    meal={bird,home:bird.slot,left:4,phase:'approach',landed,onImpact,from,dropAt:now,
+      settled:false,x:Math.max(49,Math.min(59.3,from.x))};
     launch(bird,slots.length,now);
     return species[bird.id].name;
   }
