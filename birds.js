@@ -116,7 +116,7 @@
       shape(c,'M -6 -10 L -7 -3 -10 -.5 M -7 -3 Q -4 -2 -4 0 M 5 -9 L 3 -3 0 0 M 3 -3 Q 7 -3 7 -.4',null,coal,1.25);c.restore();
     }
     c.translate(0,-hop+breath*.15);
-    c.translate(0,-6);c.rotate(tilt+peck*.46);c.translate(0,6);c.scale(1,1+.009*breath);
+    c.translate(0,-6);c.rotate(tilt+peck*.79);c.translate(0,6);c.scale(1,1+.009*breath);
     tail(c,s,b.id,flight,breath);
     if(flight)openWing(c,s,wing-.31,true);
     const body=shape(c,'M -23 -15 Q -24 -21 -14 -26 Q -4 -31 7 -28 Q 18 -26 18 -15 Q 20 -5 9 -3 Q -4 0 -17 -8Z',s.breast);
@@ -129,7 +129,7 @@
   }
   let host,canvas,ctx,observer,frame,active=false,birds=[],seedCount=0,last=0;
   const slots=[{x:82,y:43},{x:17,y:40},{x:84,y:65},{x:10,y:66},{x:67,y:12},{x:8,y:37}];
-  let feeder={x:55,y:62};
+  let feeder={x:55,y:62}, meal=null;
   let width=0,height=0;
   function resize(){
     if(!host)return;
@@ -158,29 +158,22 @@
   function makeBird(id){
     return {id,slot:id,pt:{...slots[id]},phase:rand(0,6.29),dir:id%2?1:-1,
       size:species[id].size*rand(.96,1.03),flight:null,due:performance.now()+rand(1800,3800),
-      action:0,actionAt:0,eatUntil:0};
+      action:0,actionAt:0};
   }
   function launch(b,to,now,from=b.pt){
     const end=destination(to), dist=Math.hypot(end.x-from.x,(end.y-from.y)*.73);
     const duration=Math.min(1720,Math.max(540,dist*18+rand(170,330)));
     b.flight={from:{...from},to:{...end},at:now,duration,arc:Math.min(22,4+dist*.22),swoop:rand(-2,2)};
-    b.dir=end.x>=from.x?1:-1;b.slot=to;b.eatUntil=0;
+    b.dir=end.x>=from.x?1:-1;b.slot=to;
   }
   function vacant(start,end){
     const holes=[];
-    for(let i=start;i<end;i++)if(!birds.some(b=>b.slot===i))holes.push(i);
+    for(let i=start;i<end;i++)if(meal?.home!==i&&!birds.some(b=>b.slot===i))holes.push(i);
     return holes.length?holes[Math.floor(Math.random()*holes.length)]:null;
   }
   function act(b,now){
-    if(b.slot>=slots.length){
-      const resting=vacant(0,slots.length);
-      if(now>b.eatUntil&&resting!==null){launch(b,resting,now);return;}
-      b.due=now+rand(300,700);return;
-    }
-    const nextFeeder=seedCount>0&&Math.random()<(seedCount>=6?.53:.24)?vacant(slots.length,slots.length+2):null;
     const branch=vacant(0,slots.length);
-    if(nextFeeder!==null){launch(b,nextFeeder,now);return;}
-    if(branch!==null && Math.random()<(seedCount>=15?.62:.35)){launch(b,branch,now);return;}
+    if(!meal && seedCount>0 && branch!==null && Math.random()<.22){launch(b,branch,now);return;}
     b.action=Math.floor(rand(1,4));b.actionAt=now;b.due=now+rand(1800,5200);
     if(b.action===3)b.dir*=-1;
   }
@@ -191,8 +184,18 @@
     ctx.clearRect(0,0,width,height);
     if(!width||!height)return;
     const scale=Math.max(.64,Math.min(1.8,Math.min(width/640,height/400)*1.12));
+    if(meal && meal.left){
+      const origin=destination(slots.length), unit=scale*meal.bird.size;
+      ctx.save();ctx.translate(width*origin.x/100,height*origin.y/100);ctx.scale(unit,unit);
+      for(let i=0;i<meal.left;i++){
+        const x=30+i*2.7,y=-1+(i%2)*2;ctx.save();ctx.translate(x,y);ctx.rotate(-.35+i*.19);
+        shape(ctx,'M -4 0 Q -2 -3 2 -2 L 5 0 Q 1 3 -2 2 Z','#403d48');
+        shape(ctx,'M -2 0 Q 0 -1 3 0',null,'#e4cfaa',.9);ctx.restore();
+      }
+      ctx.restore();
+    }
     for(const b of birds){
-      if(!b.flight && now>b.due)act(b,now);
+      if(!b.flight && b!==meal?.bird && now>b.due)act(b,now);
       const t=now/1000, m={flight:false,wing:0,tilt:0,hop:0,peck:0,turn:0,blink:false};
       if(b.flight){
         const f=b.flight,progress=clamp((now-f.at)/f.duration);
@@ -203,15 +206,23 @@
         m.tilt=-.31+.37*progress+.06*Math.cos(m.wing);
         if(progress>=1){
           b.flight=null;b.action=2;b.actionAt=now;b.due=now+rand(2200,5200);
-          if(b.slot>=slots.length)b.eatUntil=now+rand(1700,4400);
+          if (meal?.bird===b) {
+            if(meal.phase==='approach'){
+              meal.phase='eat';meal.at=now;b.dir=1;
+            }else if(meal.phase==='return'){
+              const landed=meal.landed;meal=null;landed();
+            }
+          }
         }
       }else{
         const a=t+b.phase, elapsed=now-b.actionAt;
         m.turn=.55*Math.sin(a*1.45)+.33*Math.sin(a*2.1);
         m.blink=(now+b.phase*940)%(3180+b.id*271)<95;
-        if(b.slot>=slots.length){
-          const dip=Math.sin(a*(seedCount>=6?7.8:5.5));
-          m.peck=Math.max(0,dip)*Math.max(0,dip);
+        if(meal?.bird===b && meal.phase==='eat'){
+          const beats=(now-meal.at)/510;
+          m.turn=0;m.peck=Math.pow(Math.sin(Math.PI*Math.min(4,beats)),4);
+          meal.left=Math.max(0,4-Math.floor(beats+.5));
+          if(beats>=4){meal.phase='return';launch(b,meal.home,now);}
         }else if(b.action===2 && elapsed<540){
           m.hop=4*Math.abs(Math.sin(elapsed*Math.PI*2/540))*(1-elapsed/610);
         }else if(b.action===1 && elapsed<750){
@@ -223,25 +234,30 @@
     }
   }
   function clear(){
-    cancelAnimationFrame(frame);active=false;birds=[];seedCount=0;last=0;
+    cancelAnimationFrame(frame);active=false;birds=[];meal=null;seedCount=0;last=0;
     if(ctx)ctx.clearRect(0,0,width,height);
   }
   function start(){
     clear();if(!mount())return;host.hidden=false;resize();active=true;
     birds=[makeBird(0)];frame=requestAnimationFrame(draw);
   }
-  function feed(n){
-    if(!active)start();if(!active)return;
-    seedCount=Math.max(0,Math.min(15,Math.floor(n)));
-    const now=performance.now(), total=1+Math.floor(seedCount/3);
-    while(birds.length<total){
-      const b=makeBird(birds.length);
-      const target=vacant(0,slots.length)??b.slot;
-      birds.push(b);launch(b,target,now,{x:b.id%2?-10:110,y:rand(7,29)});
+  function feed(n,landed){
+    if(!active || meal)return;
+    seedCount=n;
+    const now=performance.now();
+    let bird;
+    if(birds.length<species.length && n>1){
+      const home=vacant(0,slots.length);
+      bird=makeBird(birds.length);bird.slot=home;bird.pt={x:bird.id%2?-8:108,y:rand(15,35)};
+      birds.push(bird);
+    }else{
+      const perched=birds.filter(b=>!b.flight);
+      const pool=perched.length?perched:birds;
+      bird=pool[(n-1)%pool.length];
     }
-    const available=vacant(slots.length,slots.length+2);
-    const eligible=birds.filter(b=>!b.flight&&b.slot<slots.length);
-    if(eligible.length&&available!==null) launch(eligible[Math.floor(Math.random()*eligible.length)],available,now);
+    meal={bird,home:bird.slot,left:4,phase:'approach',landed};
+    launch(bird,slots.length,now);
+    return species[bird.id].name;
   }
   window.Flock={
     start,feed,reset:start,menu(){clear();if(host)host.hidden=true;},
