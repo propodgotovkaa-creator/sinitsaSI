@@ -72,8 +72,12 @@ seeds.onpointerup=e=>{
 seeds.onpointercancel=resetPointer;seeds.onlostpointercapture=()=>{if(pointer)resetPointer()};
 seeds.onclick=e=>{if(!e.detail&&phase==="seeds"){picked=true;$("target").focus();say("Нажми Enter, чтобы покормить птиц")}};
 $("target").onclick=()=>{if(picked)feed()};
-function audioButtons(){for(const key of ["sound","music"]){const b=$(key);b.setAttribute("aria-pressed",audio.flags[key]);b.title=(audio.flags[key]?"Выключить ":"Включить ")+(key==="sound"?"звуки":"музыку")}}
-for(const key of ["sound","music"])$(key).onclick=()=>{audio.toggle(key);audioButtons()};audioButtons();
+function updateSoundButton(){
+  $("sound").setAttribute("aria-pressed",audio.enabled);
+  $("sound").title=audio.enabled?"Выключить звуки":"Включить звуки";
+}
+$("sound").onclick=()=>{audio.toggle();updateSoundButton()};
+updateSoundButton();
 let lastChirp=0,lastDraw=0;
 const gameSnow=document.querySelector("canvas.snow"),menuSnow=$("menuSnow");
 const particles=Array.from({length:90},()=>[Math.random(),Math.random(),Math.random()]);
