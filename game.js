@@ -1,0 +1,83 @@
+"use strict";
+(() => {
+const $=id=>document.getElementById(id);
+const birds=["Большая синица","Снегирь","Домовый воробей","Лазоревка","Свиристель","Щегол"];
+const messages={bag:"Нажми на мешочек",card:"Назови картинку три раза",seeds:"Перенеси семечки в кормушку",done:"Все птицы в сборе"};
+const audio=window.GardenAudio, flock=window.Flock;
+let phase="menu", deck=[], done=0, pointer=null, picked=false, noteTimer, lastDeck="", arrivalTimer;
+function shuffle(list){const a=list.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function makeDeck(mode){
+  const groups=window.WORDS.map(shuffle);
+  const extra=shuffle([0,1,2,3]).slice(0,3);
+  const deck=mode===4?shuffle(groups.flatMap((g,i)=>g.slice(0,extra.includes(i)?4:3))):groups[mode];
+  if(deck.map(w=>w.word).join()===lastDeck)deck.push(deck.shift());
+  lastDeck=deck.map(w=>w.word).join();return deck;
+}
+function say(text){$("live").textContent=text}
+function notice(text){clearTimeout(noteTimer);$("notice").textContent=text;if(text)noteTimer=setTimeout(()=>{$("notice").textContent=""},2700)}
+function render(){
+  $("count").textContent=done+" из 15";document.querySelector("progress").value=done;
+  $("stage").textContent="Этап "+Math.min(5,Math.floor(done/3)+1)+" из 5";
+  $("task").textContent=messages[phase]||"";$("bag").disabled=phase!=="bag";$("bag").hidden=phase==="done";
+  $("card").hidden=phase!=="card";$("seeds").hidden=phase!=="seeds";
+  $("target").disabled=phase!=="seeds";$("target").classList.toggle("ready",phase==="seeds");
+  $("grain").style.opacity=done?1:0;$("skySun").classList.toggle("on",done>=12);
+  $("world").classList.toggle("final",phase==="done");say(messages[phase]||"");
+}
+function resetPointer(){pointer=null;picked=false;$("seeds").style.transform="";$("seeds").classList.remove("dragging")}
+function start(){
+  clearTimeout(arrivalTimer);resetPointer();notice("");audio.open();done=0;deck=makeDeck(Number($("position").value));phase="bag";
+  $("menu").hidden=true;$("game").hidden=false;$("home").hidden=false;$("finish").hidden=true;$("showFinish").hidden=true;
+  flock.start();render();$("bag").focus({preventScroll:true});
+}
+function menu(){
+  clearTimeout(arrivalTimer);notice("");resetPointer();phase="menu";flock.menu();$("game").hidden=true;$("home").hidden=true;$("menu").hidden=false;$("play").focus();
+}
+function feed(){
+  if(phase!=="seeds")return;resetPointer();done++;audio.noise("feed");audio.chirp();flock.feed(done);
+  phase=done===15?"done":"bag";render();
+  if(done%3===0)notice("У кормушки — "+birds[done/3].toLowerCase()+"!");
+  if(phase==="done")arrivalTimer=setTimeout(()=>{$("finish").hidden=false;$("observe").focus({preventScroll:true})},1600);
+  else $("bag").focus({preventScroll:true});
+}
+$("play").onclick=start;$("again").onclick=start;$("home").onclick=menu;$("endMenu").onclick=menu;
+$("observe").onclick=()=>{$("finish").hidden=true;$("showFinish").hidden=false;$("showFinish").focus()};$("showFinish").onclick=start;
+$("bag").onclick=()=>{if(phase!=="bag")return;audio.noise("bag");const item=deck[done];$("object").src=item.img;$("word").textContent=item.word;phase="card";render();$("card").focus({preventScroll:true});say(item.word+". Назови три раза и нажми на карточку.")};
+$("card").onclick=()=>{if(phase!=="card")return;phase="seeds";render();$("seeds").focus({preventScroll:true})};
+const seeds=$("seeds");
+seeds.onpointerdown=e=>{if(phase!=="seeds"||pointer||!e.isPrimary||e.button!==0)return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY};seeds.setPointerCapture(e.pointerId);seeds.classList.add("dragging");};
+seeds.onpointermove=e=>{if(pointer?.id===e.pointerId)seeds.style.transform="translate("+(e.clientX-pointer.x)+"px,"+(e.clientY-pointer.y)+"px)"};
+seeds.onpointerup=e=>{
+  if(pointer?.id!==e.pointerId)return;
+  const r=$("target").getBoundingClientRect(),moved=Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)>7;
+  const inside=e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+  resetPointer();if(inside)feed();else if(!moved){picked=true;say("Теперь выбери кормушку")}else notice("Попробуй положить семечки в кормушку");
+};
+seeds.onpointercancel=resetPointer;seeds.onlostpointercapture=()=>{if(pointer)resetPointer()};
+seeds.onclick=e=>{if(!e.detail&&phase==="seeds"){picked=true;$("target").focus();say("Нажми Enter, чтобы покормить птиц")}};
+$("target").onclick=()=>{if(picked)feed()};
+function audioButtons(){for(const key of ["sound","music"]){const b=$(key);b.setAttribute("aria-pressed",audio.flags[key]);b.title=(audio.flags[key]?"Выключить ":"Включить ")+(key==="sound"?"звуки":"музыку")}}
+for(const key of ["sound","music"])$(key).onclick=()=>{audio.toggle(key);audioButtons()};audioButtons();
+let lastChirp=0,lastDraw=0;
+const fields=[...document.querySelectorAll("canvas.snow")].map(canvas=>({canvas,ctx:canvas.getContext("2d"),particles:Array.from({length:90},()=>[Math.random(),Math.random(),Math.random()])}));
+function swayTwig(ctx,w,h,time,flip){
+  ctx.save();ctx.translate(flip?w:0,0);const size=Math.min(w/950,h/500);ctx.scale((flip?-1:1)*size,size);ctx.rotate(.025*Math.sin(time*.68+(flip?2:0)));
+  ctx.strokeStyle="#645346";ctx.lineWidth=3;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(-10,0);ctx.quadraticCurveTo(30,22,90,46);ctx.stroke();
+  for(let i=0;i<23;i++){const x=i*3.7,y=x*.52;ctx.strokeStyle=i%2?"#617763":"#809580";ctx.lineWidth=1.7;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+7,y+14-i*.23);ctx.moveTo(x,y);ctx.lineTo(x+14-i*.22,y-4);ctx.stroke()}
+  ctx.restore();
+}
+function frame(t){
+  if(!document.hidden&&t-lastDraw>=32){
+    lastDraw=t;const field=fields[phase==="menu"?0:1],{canvas,ctx}=field;
+    const w=canvas.clientWidth,h=canvas.clientHeight;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+    ctx.clearRect(0,0,w,h);
+    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches, time=reduced?0:t/1000;
+    if(phase!=="menu"){swayTwig(ctx,w,h,time,false);swayTwig(ctx,w,h,time,true)}
+    const n=phase!=="menu"&&done>=9?85:35;
+    for(let i=0;i<n;i++){const [x,y,z]=field.particles[i];ctx.fillStyle=done>=12&&phase!=="menu"&&i%4===0?"rgba(255,246,198,.9)":"rgba(255,255,255,.8)";ctx.beginPath();ctx.arc(((x*w+Math.sin(time*.42+i)*9+w)%w),((y*h+time*(9+z*20))%Math.max(1,h)),1+z*1.8,0,Math.PI*2);ctx.fill()}
+    if(phase!=="menu"&&t-lastChirp>9000){lastChirp=t+Math.random()*4300;audio.chirp()}
+  }
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame);
+})();
