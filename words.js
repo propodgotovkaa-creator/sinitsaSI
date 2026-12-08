@@ -139,10 +139,6 @@ window.WORDS = [
     {
       "word": "Рукопись",
       "img": "assets/cards/end-12.webp"
-    },
-    {
-      "word": "Изморозь",
-      "img": "assets/cards/end-14.webp"
     }
   ],
   [
