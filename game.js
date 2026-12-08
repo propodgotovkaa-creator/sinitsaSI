@@ -7,20 +7,19 @@ let phase="menu", deck=[], done=0, pointer=null, picked=false, noteTimer, lastDe
 function shuffle(list){const a=list.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function makeDeck(mode){
   const groups=window.WORDS.map(shuffle);
-  const extra=shuffle([0,1,2,3]).slice(0,3);
-  const deck=mode===4?shuffle(groups.flatMap((g,i)=>g.slice(0,extra.includes(i)?4:3))):groups[mode];
+  const deck=mode===4?shuffle(groups.flatMap(group=>group.slice(0,3))):groups[mode];
   if(deck.map(w=>w.word).join()===lastDeck)deck.push(deck.shift());
   lastDeck=deck.map(w=>w.word).join();return deck;
 }
 function say(text){$("live").textContent=text}
 function notice(text){clearTimeout(noteTimer);$("notice").textContent=text;if(text)noteTimer=setTimeout(()=>{$("notice").textContent=""},2700)}
 function render(){
-  $("count").textContent=done+" из 15";document.querySelector("progress").value=done;
-  $("stage").textContent="Этап "+Math.min(5,Math.floor(done/3)+1)+" из 5";
+  $("count").textContent=done+" из "+deck.length;const progress=document.querySelector("progress");progress.max=deck.length;progress.value=done;
+  $("stage").textContent="Этап "+Math.min(4,Math.floor(done/3)+1)+" из 4";
   $("task").textContent=messages[phase]||"";$("bag").disabled=phase!=="bag";$("bag").hidden=phase==="done";
   $("card").hidden=phase!=="card";$("seeds").hidden=phase!=="seeds";
   $("target").disabled=phase!=="seeds";$("target").classList.toggle("ready",phase==="seeds");
-  $("skySun").classList.toggle("on",done>=12);
+  $("skySun").classList.toggle("on",done>=9);
   $("world").classList.toggle("final",phase==="done");say(messages[phase]||"");
 }
 function resetPointer(){pointer=null;picked=false;$("seeds").style.transform="";$("seeds").classList.remove("dragging")}
@@ -34,7 +33,7 @@ function feed(point){
   if(phase!=="seeds")return;
   resetPointer();phase="feeding";render();
   const name=flock.feed(done+1,()=>{
-    done++;phase=done===15?"done":"bag";render();audio.chirp();
+    done++;phase=done===deck.length?"done":"bag";render();audio.chirp();
     if(phase==="done"){$("finish").hidden=false;$("observe").focus({preventScroll:true})}
     else $("bag").focus({preventScroll:true});
   },point,()=>audio.noise("feed"));
@@ -95,11 +94,18 @@ function frame(t){
     ctx.clearRect(0,0,w,h);
     const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches, time=reduced?0:t/1000;
     if(phase!=="menu"){swayTwig(ctx,w,h,time,false);swayTwig(ctx,w,h,time,true)}
-    const n=done>=9?85:35;
-    for(let i=0;i<n;i++){const [x,y,z]=particles[i];ctx.fillStyle=done>=12&&i%4===0?"rgba(255,246,198,.9)":"rgba(255,255,255,.8)";ctx.beginPath();ctx.arc(((x*w+Math.sin(time*.42+i)*9+w)%w),((y*h+time*(9+z*20))%Math.max(1,h)),1+z*1.8,0,Math.PI*2);ctx.fill()}
+    const n=done>=6?85:35;
+    for(let i=0;i<n;i++){const [x,y,z]=particles[i];ctx.fillStyle=done>=9&&i%4===0?"rgba(255,246,198,.9)":"rgba(255,255,255,.8)";ctx.beginPath();ctx.arc(((x*w+Math.sin(time*.42+i)*9+w)%w),((y*h+time*(9+z*20))%Math.max(1,h)),1+z*1.8,0,Math.PI*2);ctx.fill()}
     if(phase!=="menu"&&t-lastChirp>9000){lastChirp=t+Math.random()*4300;audio.chirp()}
   }
   requestAnimationFrame(frame)
 }
+function updateMenuCount(){
+  const mode=Number($("position").value);
+  const total=mode===4?12:window.WORDS[mode].length;
+  $("roundInfo").textContent=total+" слов · 4 этапа";
+}
+$("position").onchange=updateMenuCount;
+updateMenuCount();
 requestAnimationFrame(frame);
 })();

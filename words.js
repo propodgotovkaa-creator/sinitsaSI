@@ -47,18 +47,6 @@ window.WORDS = [
     {
       "word": "Сирень",
       "img": "assets/cards/start-12.webp"
-    },
-    {
-      "word": "Секатор",
-      "img": "assets/cards/start-13.webp"
-    },
-    {
-      "word": "Сельдерей",
-      "img": "assets/cards/start-14.webp"
-    },
-    {
-      "word": "Секундомер",
-      "img": "assets/cards/start-15.webp"
     }
   ],
   [
@@ -83,16 +71,8 @@ window.WORDS = [
       "img": "assets/cards/middle-05.webp"
     },
     {
-      "word": "Василёк",
-      "img": "assets/cards/middle-06.webp"
-    },
-    {
       "word": "Кисель",
       "img": "assets/cards/middle-07.webp"
-    },
-    {
-      "word": "Песец",
-      "img": "assets/cards/middle-08.webp"
     },
     {
       "word": "Гусеница",
@@ -105,10 +85,6 @@ window.WORDS = [
     {
       "word": "Лисичка",
       "img": "assets/cards/middle-11.webp"
-    },
-    {
-      "word": "Кассета",
-      "img": "assets/cards/middle-12.webp"
     },
     {
       "word": "Колёсико",
@@ -149,14 +125,6 @@ window.WORDS = [
       "img": "assets/cards/end-06.webp"
     },
     {
-      "word": "Мазь",
-      "img": "assets/cards/end-07.webp"
-    },
-    {
-      "word": "Грязь",
-      "img": "assets/cards/end-08.webp"
-    },
-    {
       "word": "Подпись",
       "img": "assets/cards/end-09.webp"
     },
@@ -173,16 +141,8 @@ window.WORDS = [
       "img": "assets/cards/end-12.webp"
     },
     {
-      "word": "Князь",
-      "img": "assets/cards/end-13.webp"
-    },
-    {
       "word": "Изморозь",
       "img": "assets/cards/end-14.webp"
-    },
-    {
-      "word": "Привязь",
-      "img": "assets/cards/end-15.webp"
     }
   ],
   [
@@ -215,20 +175,8 @@ window.WORDS = [
       "img": "assets/cards/cluster-07.webp"
     },
     {
-      "word": "Тесьма",
-      "img": "assets/cards/cluster-08.webp"
-    },
-    {
-      "word": "Авоська",
-      "img": "assets/cards/cluster-09.webp"
-    },
-    {
       "word": "Осьминог",
       "img": "assets/cards/cluster-10.webp"
-    },
-    {
-      "word": "Восьмиугольник",
-      "img": "assets/cards/cluster-11.webp"
     },
     {
       "word": "Кисть",
